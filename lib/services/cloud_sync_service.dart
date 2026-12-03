@@ -28,6 +28,15 @@ class CloudSyncService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Cancels any pending debounced sync and clears session sync timestamps on sign-out/account switch.
+  void resetOnSignOut() {
+    _autoUploadDebounce?.cancel();
+    _autoUploadDebounce = null;
+    _lastSyncTime = null;
+    _isSyncing = false;
+    notifyListeners();
+  }
+
   /// Triggered automatically whenever local database changes.
   /// Debounces by 2.5 seconds to avoid flooding Firestore during fast entry.
   void scheduleAutoSync() {

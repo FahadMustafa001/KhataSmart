@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/app_toast.dart';
 import '../../routes/app_routes.dart';
 import '../../services/auth_service.dart';
+import '../../services/local_database_service.dart';
 
 class SignUpScreen extends StatefulWidget {
   const SignUpScreen({super.key});
@@ -50,11 +51,12 @@ class _SignUpScreenState extends State<SignUpScreen> {
 
     setState(() => _isLoading = true);
     try {
-      await AuthService.instance.signUpWithEmailAndPassword(
+      final cred = await AuthService.instance.signUpWithEmailAndPassword(
         email: email,
         password: password,
         displayName: fullName,
       );
+      await LocalDatabaseService.instance.switchAccountIfNeeded(cred.user?.uid);
       if (!mounted) return;
       AppToast.showSuccess(context, 'Account created successfully! Proceeding to Shop Setup...');
       Navigator.pushReplacementNamed(context, AppRoutes.shopSetup);

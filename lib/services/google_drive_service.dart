@@ -127,6 +127,18 @@ class GoogleDriveService extends ChangeNotifier {
     await LocalDatabaseService.instance.persistToDisk();
   }
 
+  /// Resets in-memory Drive connection state without triggering a disk write (used during account switch/clear).
+  void resetLocalState() {
+    _isConnected = false;
+    _userEmail = null;
+    _userName = null;
+    _lastBackupTime = null;
+    _lastBackupSizeBytes = 0;
+    _isAutoBackupEnabled = false;
+    _isSyncing = false;
+    notifyListeners();
+  }
+
   void toggleAutoBackup(bool enabled) {
     _isAutoBackupEnabled = enabled;
     notifyListeners();

@@ -2,6 +2,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import 'cloud_sync_service.dart';
+import 'local_database_service.dart';
+
 /// Central Authentication Service for KhataSmart
 /// Manages Firebase Email/Password Authentication & Google 1-Tap Sign-In
 class AuthService extends ChangeNotifier {
@@ -121,6 +124,14 @@ class AuthService extends ChangeNotifier {
 
   /// Sign Out
   Future<void> signOut() async {
+    // Ensure current local store data is tagged with the outgoing user's UID
+    // before signing out, so switching to another account isolates data properly.
+    try {
+      await LocalDatabaseService.instance.bindOwnerIfUnassigned(currentUser?.uid);
+    } catch (_) {}
+
+    CloudSyncService.instance.resetOnSignOut();
+
     try {
       if (kIsWeb) {
         await GoogleSignIn(

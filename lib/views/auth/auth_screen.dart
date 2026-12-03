@@ -5,6 +5,7 @@ import '../../routes/app_routes.dart';
 import '../../services/auth_service.dart';
 import '../../services/cloud_sync_service.dart';
 import '../../services/google_drive_service.dart';
+import '../../services/local_database_service.dart';
 import '../../state/inventory_state.dart';
 import '../../state/khata_state.dart';
 import '../../state/shop_state.dart';
@@ -72,6 +73,11 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _proceedAfterAuth() async {
     setState(() => _isLoading = true);
+
+    // Isolate local SQLite data per account: if a different account logged in,
+    // clear previous user's local store before checking cloud backups / onboarding.
+    final currentUid = AuthService.instance.currentUser?.uid;
+    await LocalDatabaseService.instance.switchAccountIfNeeded(currentUid);
 
     bool restored = false;
 

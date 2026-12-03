@@ -10,6 +10,7 @@ import '../models/product_model.dart';
 import '../models/purchase_invoice_model.dart';
 import '../models/ledger_entry_model.dart';
 import '../models/shop_model.dart';
+import '../state/cart_state.dart';
 import '../state/inventory_state.dart';
 import '../state/khata_state.dart';
 import '../state/shop_state.dart';
@@ -31,10 +32,12 @@ class LocalDatabaseService {
   bool _isLoading = false;
   bool _loadFailed = false;
   bool _listenersAttached = false;
+  String? _ownerUid;
 
   bool get isInitialized => _isInitialized;
   bool get isLoading => _isLoading;
   bool get loadFailed => _loadFailed;
+  String? get ownerUid => _ownerUid;
 
   /// Direct handle to the underlying SQLite database
   Future<Database?> get database async {
@@ -239,6 +242,7 @@ class LocalDatabaseService {
       }
     }
 
+    _ownerUid = metadata['ownerUid'] as String?;
     final String? activeShopId = metadata['activeShopId'] as String?;
     final bool? hasCompletedOnboarding =
         metadata['hasCompletedOnboarding'] as bool?;
@@ -400,6 +404,7 @@ class LocalDatabaseService {
       final Map<String, dynamic> payload = {
         'version': 1,
         'lastUpdated': DateTime.now().toIso8601String(),
+        'ownerUid': _ownerUid,
         'activeShopId': ShopState.instance.activeShopId,
         'hasCompletedOnboarding': ShopState.instance.hasCompletedOnboarding,
         'shops': ShopState.instance.shops.map((s) => s.toMap()).toList(),
@@ -583,6 +588,7 @@ class LocalDatabaseService {
 
       // Upsert Metadata / App Settings
       final metadataKeys = [
+        'ownerUid',
         'activeShopId',
         'hasCompletedOnboarding',
         'security',
@@ -613,6 +619,7 @@ class LocalDatabaseService {
       final Map<String, dynamic> data = {
         'version': 1,
         'exportedAt': DateTime.now().toIso8601String(),
+        'ownerUid': _ownerUid,
         'activeShopId': ShopState.instance.activeShopId,
         'hasCompletedOnboarding': ShopState.instance.hasCompletedOnboarding,
         'shops': ShopState.instance.shops.map((s) => s.toMap()).toList(),
@@ -643,6 +650,7 @@ class LocalDatabaseService {
 
   Future<bool> restoreDatabaseFromJson(String jsonContent) async {
     try {
+      final previousOwnerUid = _ownerUid;
       final Map<String, dynamic> data = jsonDecode(jsonContent);
       if (data.containsKey('purchases') && data['purchases'] is! List) {
         debugPrint('Restore rejected: malformed purchases section');
@@ -654,6 +662,11 @@ class LocalDatabaseService {
 
       // 2. Reload into active state ViewModels
       await _loadFromSqliteIntoState();
+      if ((_ownerUid == null || _ownerUid!.isEmpty) &&
+          previousOwnerUid != null &&
+          previousOwnerUid.isNotEmpty) {
+        _ownerUid = previousOwnerUid;
+      }
       _loadFailed = false;
       _attachListeners();
       await persistToDisk();
@@ -664,9 +677,43 @@ class LocalDatabaseService {
     }
   }
 
+  /// Tags existing local store data with the current user's UID if not yet assigned.
+  Future<void> bindOwnerIfUnassigned(String? uid) async {
+    if (uid == null || uid.isEmpty) return;
+    if (!_isInitialized) {
+      await init();
+    }
+    if (_ownerUid == null || _ownerUid!.isEmpty) {
+      _ownerUid = uid;
+      await persistToDisk();
+    }
+  }
+
+  /// Ensures local SQLite data and in-memory states are strictly isolated per account.
+  /// If a different Firebase UID signs in or signs up, previous account's local data is cleared.
+  Future<void> switchAccountIfNeeded(String? newUid) async {
+    if (newUid == null || newUid.isEmpty) return;
+    if (!_isInitialized) {
+      await init();
+    }
+
+    if (_ownerUid != null && _ownerUid!.isNotEmpty && _ownerUid != newUid) {
+      debugPrint(
+          'LocalDatabaseService: Account switched ($_ownerUid -> $newUid). Clearing previous account local data.');
+      await clearAllData();
+    }
+
+    if (_ownerUid != newUid) {
+      _ownerUid = newUid;
+      await persistToDisk();
+    }
+  }
+
   Future<void> clearAllData() async {
     _debounceTimer?.cancel();
     _loadFailed = false;
+    _ownerUid = null;
+    CloudSyncService.instance.resetOnSignOut();
 
     // Clear all SQLite tables directly
     if (_db != null && _db!.isOpen) {
@@ -682,11 +729,14 @@ class LocalDatabaseService {
       debugPrint('LocalDatabaseService: All SQLite tables cleared.');
     }
 
+    CartState.instance.clear();
+    CartState.instance.discount = 0.0;
     InventoryState.instance.loadFromDatabase([], []);
     KhataState.instance.loadFromDatabase(parties: [], entries: [], orders: []);
     ShopState.instance.loadFromDatabase(
         shops: [], activeShopId: 'shop_1', hasCompletedOnboarding: false);
     SecurityService.instance.setLockEnabled(false, pin: '');
+    GoogleDriveService.instance.resetLocalState();
     NotificationService.instance.clearAll();
     _debounceTimer?.cancel();
     _attachListeners();

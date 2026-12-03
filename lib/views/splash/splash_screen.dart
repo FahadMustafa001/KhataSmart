@@ -44,6 +44,8 @@ class _SplashScreenState extends State<SplashScreen> {
       // If user is already authenticated with Firebase, but the local store is completely fresh/empty
       // (for example after app was uninstalled & reinstalled), automatically fetch & restore their Cloud snapshot!
       if (AuthService.instance.isSignedIn) {
+        await LocalDatabaseService.instance
+            .bindOwnerIfUnassigned(AuthService.instance.currentUser?.uid);
         final isLocalEmpty = InventoryState.instance.products.isEmpty &&
             KhataState.instance.allPartiesForDatabase.isEmpty &&
             ShopState.instance.activeShop.name == 'My Store' &&
