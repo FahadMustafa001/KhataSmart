@@ -1044,7 +1044,7 @@ class _KhataDirectoryScreenState extends State<KhataDirectoryScreen> {
                         ? const Color(0xFF64748B)
                         : (item.type == PartyType.customer
                             ? (item.isReceivable ? const Color(0xFF15803D) : const Color(0xFFDC2626))
-                            : (item.isReceivable ? const Color(0xFFDC2626) : const Color(0xFF15803D))),
+                            : (item.isReceivable ? const Color(0xFF15803D) : const Color(0xFFDC2626))),
                   ),
                 ),
                 const SizedBox(height: 3),
@@ -1055,15 +1055,15 @@ class _KhataDirectoryScreenState extends State<KhataDirectoryScreen> {
                         ? const Color(0xFFF1F5F9)
                         : (item.type == PartyType.customer
                             ? (item.isReceivable ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2))
-                            : (item.isReceivable ? const Color(0xFFFEE2E2) : const Color(0xFFDCFCE7))),
+                            : (item.isReceivable ? const Color(0xFFDCFCE7) : const Color(0xFFFEE2E2))),
                     borderRadius: BorderRadius.circular(5),
                   ),
                   child: Text(
                     item.balance == 0
                         ? 'Settled'
                         : (item.type == PartyType.customer
-                            ? (item.isReceivable ? 'Receivable' : 'Advance Paid')
-                            : (item.isReceivable ? 'Payable' : 'Advance Received')),
+                            ? (item.isReceivable ? 'Receivable' : 'Advance Received')
+                            : (item.isReceivable ? 'Advance Paid' : 'Payable')),
                     style: TextStyle(
                       fontSize: 9,
                       fontWeight: FontWeight.bold,
@@ -1071,7 +1071,7 @@ class _KhataDirectoryScreenState extends State<KhataDirectoryScreen> {
                           ? const Color(0xFF475569)
                           : (item.type == PartyType.customer
                               ? (item.isReceivable ? const Color(0xFF15803D) : const Color(0xFFDC2626))
-                              : (item.isReceivable ? const Color(0xFFDC2626) : const Color(0xFF15803D))),
+                              : (item.isReceivable ? const Color(0xFF15803D) : const Color(0xFFDC2626))),
                     ),
                   ),
                 ),
