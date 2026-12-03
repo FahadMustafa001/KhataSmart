@@ -53,6 +53,7 @@ class CartState extends ChangeNotifier {
 
   void clear() {
     _items.clear();
+    discount = 0.0;
     notifyListeners();
   }
 }
