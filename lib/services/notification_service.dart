@@ -139,6 +139,32 @@ class NotificationService extends ChangeNotifier {
       }
     }
 
+    // 2b. Supplier Payable Due Alerts (Dena Baqi Hai)
+    final payableSuppliers =
+        KhataState.instance.suppliers.where((s) => s.balance > 0).toList();
+    for (final s in payableSuppliers) {
+      final exists = _notifications.any(
+        (n) =>
+            n.type == NotificationType.supplierPayable &&
+            n.referenceId == s.id,
+      );
+      if (!exists) {
+        _notifications.insert(
+          0,
+          NotificationModel(
+            id: 'notif_supplier_${s.id}_${DateTime.now().millisecondsSinceEpoch}',
+            title: 'Supplier Payable Due: ${s.name}',
+            message:
+                'PKR ${s.balance.toStringAsFixed(0)} payable to supplier (${s.displayLocation.isNotEmpty ? s.displayLocation : "Supplier Ledger"}). Tap to review or settle.',
+            type: NotificationType.supplierPayable,
+            timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
+            route: AppRoutes.partyLedgerDetail,
+            referenceId: s.id,
+          ),
+        );
+      }
+    }
+
     // 3. Daily Sales & Profit Closing Alert
     final orders = KhataState.instance.orders;
     final now = DateTime.now();
@@ -188,6 +214,94 @@ class NotificationService extends ChangeNotifier {
           route: AppRoutes.reports,
           referenceId: todayDateStr,
         );
+      }
+
+      // 3b. High-Value Bill (>= PKR 10,000) & Daily Milestone (>= PKR 25,000)
+      for (final order in todayOrders) {
+        if (order.total >= 10000) {
+          final billExists = _notifications.any(
+            (n) =>
+                n.type == NotificationType.highValueMilestone &&
+                n.referenceId == order.invoiceNo,
+          );
+          if (!billExists) {
+            _notifications.insert(
+              0,
+              NotificationModel(
+                id: 'notif_highbill_${order.invoiceNo}_${DateTime.now().millisecondsSinceEpoch}',
+                title: 'High-Value Bill: #${order.invoiceNo}',
+                message:
+                    'Big sale of PKR ${order.total.toStringAsFixed(0)}${order.customerName != null ? " to ${order.customerName}" : ""}! (${order.items.length} item(s))',
+                type: NotificationType.highValueMilestone,
+                timestamp: DateTime.now(),
+                route: AppRoutes.reports,
+                referenceId: order.invoiceNo,
+              ),
+            );
+          }
+        }
+      }
+
+      if (totalSales >= 25000) {
+        final milestoneId = 'milestone_$todayDateStr';
+        final milestoneExists = _notifications.any(
+          (n) =>
+              n.type == NotificationType.highValueMilestone &&
+              n.referenceId == milestoneId,
+        );
+        if (!milestoneExists) {
+          _notifications.insert(
+            0,
+            NotificationModel(
+              id: 'notif_$milestoneId',
+              title: 'Daily Sales Milestone Reached!',
+              message:
+                  'Today\'s revenue crossed PKR 25,000! Current total: PKR ${totalSales.toStringAsFixed(0)} across ${todayOrders.length} orders.',
+              type: NotificationType.highValueMilestone,
+              timestamp: DateTime.now(),
+              route: AppRoutes.reports,
+              referenceId: milestoneId,
+            ),
+          );
+        }
+      }
+    }
+
+    // 3c. Dead / Slow-Moving Stock Alert (in stock > 0, no sales in last 30 days)
+    final hasThirtyDayHistory =
+        orders.any((o) => now.difference(o.date).inDays >= 30);
+    if (hasThirtyDayHistory) {
+      final soldLast30Days = <String>{};
+      for (final o in orders) {
+        if (now.difference(o.date).inDays <= 30) {
+          for (final item in o.items) {
+            soldLast30Days.add(item.product.id);
+          }
+        }
+      }
+
+      for (final p in InventoryState.instance.products) {
+        if (p.stockQty > 0 && !soldLast30Days.contains(p.id)) {
+          final exists = _notifications.any(
+            (n) =>
+                n.type == NotificationType.deadStock && n.referenceId == p.id,
+          );
+          if (!exists) {
+            _notifications.insert(
+              0,
+              NotificationModel(
+                id: 'notif_dead_${p.id}_${DateTime.now().millisecondsSinceEpoch}',
+                title: 'Slow-Moving Stock: ${p.name}',
+                message:
+                    '${p.stockQty} ${p.unit} in stock with 0 sales in the last 30 days. Consider a discount to free up cash.',
+                type: NotificationType.deadStock,
+                timestamp: DateTime.now().subtract(const Duration(hours: 3)),
+                route: AppRoutes.inventoryList,
+                referenceId: p.id,
+              ),
+            );
+          }
+        }
       }
     }
 
@@ -409,6 +523,30 @@ class NotificationService extends ChangeNotifier {
           message: 'Terminal app PIN verification is currently active.',
           type: NotificationType.security,
           route: AppRoutes.settings,
+        );
+        break;
+      case NotificationType.supplierPayable:
+        addNotification(
+          title: 'Supplier Payable Due: Al-Madina Traders',
+          message: 'PKR 18,500 payable to supplier. Tap to review or settle.',
+          type: NotificationType.supplierPayable,
+          route: AppRoutes.khataDirectory,
+        );
+        break;
+      case NotificationType.highValueMilestone:
+        addNotification(
+          title: 'Daily Sales Milestone Reached!',
+          message: 'Today\'s revenue crossed PKR 25,000 across 14 completed orders.',
+          type: NotificationType.highValueMilestone,
+          route: AppRoutes.reports,
+        );
+        break;
+      case NotificationType.deadStock:
+        addNotification(
+          title: 'Slow-Moving Stock: Cooking Oil 5L',
+          message: '12 units in stock with 0 sales in the last 30 days. Consider a discount.',
+          type: NotificationType.deadStock,
+          route: AppRoutes.inventoryList,
         );
         break;
     }

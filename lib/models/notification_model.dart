@@ -5,6 +5,9 @@ enum NotificationType {
   cloudBackup,
   security,
   creditLimitBreach,
+  supplierPayable,
+  highValueMilestone,
+  deadStock,
 }
 
 class NotificationModel {

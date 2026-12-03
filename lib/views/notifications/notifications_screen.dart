@@ -46,17 +46,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     final list = _notifService.notifications;
     List<NotificationModel> typeFiltered;
     if (_selectedFilter == 'Stock') {
-      typeFiltered =
-          list.where((n) => n.type == NotificationType.stockAlert).toList();
+      typeFiltered = list
+          .where((n) =>
+              n.type == NotificationType.stockAlert ||
+              n.type == NotificationType.deadStock)
+          .toList();
     } else if (_selectedFilter == 'Ledger') {
       typeFiltered = list
           .where((n) =>
               n.type == NotificationType.paymentDue ||
-              n.type == NotificationType.creditLimitBreach)
+              n.type == NotificationType.creditLimitBreach ||
+              n.type == NotificationType.supplierPayable)
           .toList();
     } else if (_selectedFilter == 'Sales') {
-      typeFiltered =
-          list.where((n) => n.type == NotificationType.saleSummary).toList();
+      typeFiltered = list
+          .where((n) =>
+              n.type == NotificationType.saleSummary ||
+              n.type == NotificationType.highValueMilestone)
+          .toList();
     } else if (_selectedFilter == 'System') {
       typeFiltered = list
           .where((n) =>
@@ -370,9 +377,22 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Widget _buildFilterTabs() {
     final allNotifs = _notifService.notifications;
     final allCount = allNotifs.length;
-    final stockCount = allNotifs.where((n) => n.type == NotificationType.stockAlert).length;
-    final ledgerCount = allNotifs.where((n) => n.type == NotificationType.paymentDue || n.type == NotificationType.creditLimitBreach).length;
-    final salesCount = allNotifs.where((n) => n.type == NotificationType.saleSummary).length;
+    final stockCount = allNotifs
+        .where((n) =>
+            n.type == NotificationType.stockAlert ||
+            n.type == NotificationType.deadStock)
+        .length;
+    final ledgerCount = allNotifs
+        .where((n) =>
+            n.type == NotificationType.paymentDue ||
+            n.type == NotificationType.creditLimitBreach ||
+            n.type == NotificationType.supplierPayable)
+        .length;
+    final salesCount = allNotifs
+        .where((n) =>
+            n.type == NotificationType.saleSummary ||
+            n.type == NotificationType.highValueMilestone)
+        .length;
     final systemCount = allNotifs.where((n) => n.type == NotificationType.cloudBackup || n.type == NotificationType.security).length;
 
     final filterItems = [
@@ -477,6 +497,21 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         icon = Icons.receipt_long_rounded;
         iconColor = const Color(0xFF0891B2);
         iconBg = const Color(0xFFECFEFF);
+        break;
+      case NotificationType.supplierPayable:
+        icon = Icons.local_shipping_outlined;
+        iconColor = const Color(0xFFE11D48);
+        iconBg = const Color(0xFFFFF1F2);
+        break;
+      case NotificationType.highValueMilestone:
+        icon = Icons.emoji_events_rounded;
+        iconColor = const Color(0xFFD97706);
+        iconBg = const Color(0xFFFFFBEB);
+        break;
+      case NotificationType.deadStock:
+        icon = Icons.hourglass_empty_rounded;
+        iconColor = const Color(0xFF475569);
+        iconBg = const Color(0xFFF1F5F9);
         break;
     }
 
@@ -895,6 +930,116 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF7C3AED),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
+          ),
+        );
+
+      case NotificationType.supplierPayable:
+        final partyId = notif.referenceId;
+        final supplier = partyId != null
+            ? KhataState.instance.allPartiesForDatabase.where((p) => p.id == partyId).firstOrNull
+            : null;
+
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () {
+                  _notifService.markAsRead(notif.id);
+                  if (supplier != null) {
+                    Navigator.pushNamed(context, AppRoutes.partyLedgerDetail, arguments: supplier.id);
+                  } else {
+                    Navigator.pushNamed(context, AppRoutes.khataDirectory);
+                  }
+                },
+                icon: const Icon(Icons.menu_book_outlined, size: 13, color: Colors.white),
+                label: const Text(
+                  'Settle / View Ledger',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFE11D48),
+                  padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 10),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+              if (supplier != null && supplier.phone.isNotEmpty)
+                OutlinedButton.icon(
+                  onPressed: () {
+                    _notifService.markAsRead(notif.id);
+                    PrintingAndSharingService.instance.makePhoneCall(supplier.phone);
+                  },
+                  icon: const Icon(Icons.phone_outlined, size: 13, color: Color(0xFF2563EB)),
+                  label: const Text(
+                    'Call',
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Color(0xFF2563EB)),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    side: const BorderSide(color: Color(0xFF2563EB)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                  ),
+                ),
+            ],
+          ),
+        );
+
+      case NotificationType.highValueMilestone:
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () {
+                  _notifService.markAsRead(notif.id);
+                  Navigator.pushNamed(context, AppRoutes.reports);
+                },
+                icon: const Icon(Icons.emoji_events_outlined, size: 13, color: Colors.white),
+                label: const Text(
+                  'View Sales Reports',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFD97706),
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                ),
+              ),
+            ],
+          ),
+        );
+
+      case NotificationType.deadStock:
+        return Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              ElevatedButton.icon(
+                onPressed: () {
+                  _notifService.markAsRead(notif.id);
+                  Navigator.pushNamed(context, AppRoutes.inventoryList);
+                },
+                icon: const Icon(Icons.inventory_2_outlined, size: 13, color: Colors.white),
+                label: const Text(
+                  'Review Stock',
+                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.bold, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFF475569),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   elevation: 0,
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
