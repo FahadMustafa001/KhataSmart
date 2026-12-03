@@ -314,9 +314,9 @@ class NotificationService extends ChangeNotifier {
       }
     }
 
-    // 2b. Supplier Payable Due Alerts (Dena Baqi Hai)
+    // 2b. Supplier Payable Due Alerts (Dena Baqi Hai - negative balance)
     final payableSuppliers =
-        KhataState.instance.suppliers.where((s) => s.balance > 0).toList();
+        KhataState.instance.suppliers.where((s) => s.balance < 0).toList();
     for (final s in payableSuppliers) {
       final exists = _notifications.any(
         (n) =>
@@ -330,7 +330,7 @@ class NotificationService extends ChangeNotifier {
             id: 'notif_supplier_${s.id}_${DateTime.now().millisecondsSinceEpoch}',
             title: 'Supplier Payable Due: ${s.name}',
             message:
-                'PKR ${s.balance.toStringAsFixed(0)} payable to supplier (${s.displayLocation.isNotEmpty ? s.displayLocation : "Supplier Ledger"}). Tap to review or settle.',
+                'PKR ${s.balance.abs().toStringAsFixed(0)} payable to supplier (${s.displayLocation.isNotEmpty ? s.displayLocation : "Supplier Ledger"}). Tap to review or settle.',
             type: NotificationType.supplierPayable,
             timestamp: DateTime.now().subtract(const Duration(minutes: 15)),
             route: AppRoutes.partyLedgerDetail,
