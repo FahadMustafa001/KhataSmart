@@ -34,12 +34,13 @@ class _SplashScreenState extends State<SplashScreen> {
     await LocalDatabaseService.instance.init();
     NotificationService.instance.init();
 
-    // 2. Initialize Firebase Core safely
+    // 2. Initialize Firebase Core & Cloud Messaging safely
     try {
       await Firebase.initializeApp(
         options: DefaultFirebaseOptions.currentPlatform,
       );
       AuthService.instance.markInitialized();
+      await NotificationService.instance.initFirebaseMessaging();
 
       // If user is already authenticated with Firebase, but the local store is completely fresh/empty
       // (for example after app was uninstalled & reinstalled), automatically fetch & restore their Cloud snapshot!

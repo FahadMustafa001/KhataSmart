@@ -1,4 +1,8 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import '../firebase_options.dart';
 import '../models/notification_model.dart';
 import '../models/party_model.dart';
 import '../models/shop_model.dart';
@@ -10,6 +14,15 @@ import 'google_drive_service.dart';
 import 'local_database_service.dart';
 import 'security_service.dart';
 
+/// Top-level background handler for Firebase Cloud Messaging (FCM).
+@pragma('vm:entry-point')
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  try {
+    await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+    debugPrint('SmartKhata FCM background message: ${message.messageId}');
+  } catch (_) {}
+}
+
 class NotificationService extends ChangeNotifier {
   static final NotificationService instance = NotificationService._();
   NotificationService._();
@@ -17,6 +30,22 @@ class NotificationService extends ChangeNotifier {
   final List<NotificationModel> _notifications = [];
   bool _hasSystemPermission = true;
   bool _listenersAttached = false;
+  bool _localPluginInitialized = false;
+  bool _fcmInitialized = false;
+  bool _initialLoadCompleted = false;
+  int _systemNotifCounter = 100;
+
+  final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+
+  static const AndroidNotificationChannel _androidChannel =
+      AndroidNotificationChannel(
+    'smartkhata_alerts',
+    'SmartKhata Store Alerts',
+    description:
+        'Real-time POS sales, low stock, udhar reminders, and backup notifications',
+    importance: Importance.high,
+  );
 
   List<NotificationModel> get notifications => List.unmodifiable(_notifications);
   int get unreadCount => _notifications.where((n) => !n.isRead).length;
@@ -30,10 +59,155 @@ class NotificationService extends ChangeNotifier {
       InventoryState.instance.addListener(_onInventoryChanged);
       KhataState.instance.addListener(_onKhataChanged);
       GoogleDriveService.instance.addListener(_onDriveChanged);
+      _initSystemNotifications();
     }
 
     // Generate initial live contextual notifications
     refreshContextualNotifications();
+    _initialLoadCompleted = true;
+  }
+
+  /// Initializes Android system tray local notifications & requests Android 13+ permission.
+  Future<void> _initSystemNotifications() async {
+    if (kIsWeb || _localPluginInitialized) return;
+    try {
+      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+      const darwinInit = DarwinInitializationSettings();
+      const initSettings = InitializationSettings(
+        android: androidInit,
+        iOS: darwinInit,
+      );
+
+      await _localNotifications.initialize(initSettings);
+
+      final androidImpl =
+          _localNotifications.resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>();
+      if (androidImpl != null) {
+        await androidImpl.createNotificationChannel(_androidChannel);
+        final granted = await androidImpl.requestNotificationsPermission();
+        if (granted != null) {
+          _hasSystemPermission = granted;
+        }
+      }
+      _localPluginInitialized = true;
+    } catch (e) {
+      debugPrint('Local notifications init note: $e');
+    }
+  }
+
+  /// Initializes Firebase Cloud Messaging (FCM) for remote push messages.
+  Future<void> initFirebaseMessaging() async {
+    if (_fcmInitialized) return;
+    _fcmInitialized = true;
+    try {
+      await _initSystemNotifications();
+      final messaging = FirebaseMessaging.instance;
+      final settings = await messaging.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      if (settings.authorizationStatus == AuthorizationStatus.denied) {
+        _hasSystemPermission = false;
+      }
+
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+      // Foreground FCM messages -> show in both in-app center & Android notification bar
+      FirebaseMessaging.onMessage.listen((RemoteMessage message) {
+        final title = message.notification?.title ??
+            message.data['title']?.toString() ??
+            'SmartKhata Alert';
+        final body = message.notification?.body ??
+            message.data['body']?.toString() ??
+            '';
+        if (body.isNotEmpty || title.isNotEmpty) {
+          addNotification(
+            title: title,
+            message: body.isNotEmpty ? body : title,
+            type: NotificationType.cloudBackup,
+            route: AppRoutes.notifications,
+          );
+        }
+      });
+
+      // Background tap -> ensure message is logged in in-app Notification Center
+      FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        _recordRemoteMessageInApp(message);
+      });
+
+      final initialMsg = await messaging.getInitialMessage();
+      if (initialMsg != null) {
+        _recordRemoteMessageInApp(initialMsg);
+      }
+    } catch (e) {
+      debugPrint('FCM init note: $e');
+    }
+  }
+
+  void _recordRemoteMessageInApp(RemoteMessage message) {
+    final title = message.notification?.title ??
+        message.data['title']?.toString() ??
+        'SmartKhata Alert';
+    final body = message.notification?.body ??
+        message.data['body']?.toString() ??
+        '';
+    if (body.isEmpty && title.isEmpty) return;
+
+    final refId = message.messageId ?? '${title}_$body';
+    final alreadyLogged = _notifications.any((n) => n.referenceId == refId);
+    if (!alreadyLogged) {
+      _notifications.insert(
+        0,
+        NotificationModel(
+          id: 'fcm_${DateTime.now().millisecondsSinceEpoch}',
+          title: title,
+          message: body.isNotEmpty ? body : title,
+          type: NotificationType.cloudBackup,
+          timestamp: DateTime.now(),
+          route: AppRoutes.notifications,
+          referenceId: refId,
+        ),
+      );
+      notifyListeners();
+      LocalDatabaseService.instance.persistToDisk();
+    }
+  }
+
+  /// Displays an Android/iOS system tray push notification (messaging-style banner).
+  Future<void> _showSystemNotification({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (kIsWeb || !_hasSystemPermission || !_localPluginInitialized) return;
+    try {
+      final androidDetails = AndroidNotificationDetails(
+        _androidChannel.id,
+        _androidChannel.name,
+        channelDescription: _androidChannel.description,
+        importance: Importance.high,
+        priority: Priority.high,
+        icon: '@mipmap/ic_launcher',
+        styleInformation: BigTextStyleInformation(body),
+      );
+      const darwinDetails = DarwinNotificationDetails();
+      final details = NotificationDetails(
+        android: androidDetails,
+        iOS: darwinDetails,
+      );
+      _systemNotifCounter++;
+      await _localNotifications.show(
+        _systemNotifCounter,
+        title,
+        body,
+        details,
+        payload: payload,
+      );
+    } catch (e) {
+      debugPrint('System notification display note: $e');
+    }
   }
 
   void _onInventoryChanged() {
@@ -66,6 +240,7 @@ class NotificationService extends ChangeNotifier {
 
   // Generate real notifications based on actual shop state
   void refreshContextualNotifications() {
+    final int previousCount = _notifications.length;
     final activeShop = ShopState.instance.activeShop;
     final lowStockItems = InventoryState.instance.products.where((p) => p.isLowStock || p.stockQty <= 3).toList();
     final debtors = KhataState.instance.customers.where((c) => c.balance > 0).toList();
@@ -356,6 +531,20 @@ class NotificationService extends ChangeNotifier {
       _seedDefaultStoreAlerts(activeShop);
     }
 
+    // Pop up newly triggered contextual alerts in Android system notification bar
+    if (_initialLoadCompleted && _notifications.length > previousCount) {
+      final newlyAdded = _notifications.length - previousCount;
+      final limit = newlyAdded > 3 ? 3 : newlyAdded;
+      for (int i = 0; i < limit; i++) {
+        final n = _notifications[i];
+        _showSystemNotification(
+          title: n.title,
+          body: n.message,
+          payload: n.route,
+        );
+      }
+    }
+
     notifyListeners();
   }
 
@@ -557,21 +746,24 @@ class NotificationService extends ChangeNotifier {
       (n) => n.type == NotificationType.creditLimitBreach && n.referenceId == party.id && !n.isRead,
     );
     if (!exists) {
-      _notifications.insert(
-        0,
-        NotificationModel(
-          id: 'notif_limit_${party.id}_${DateTime.now().millisecondsSinceEpoch}',
-          title: 'Credit Limit Exceeded: ${party.name}',
-          message:
-              'Warning: ${party.name}\'s credit balance (PKR ${party.balance.toStringAsFixed(0)}) has exceeded their approved limit (PKR ${party.creditLimit?.toStringAsFixed(0) ?? "0"})!',
-          type: NotificationType.creditLimitBreach,
-          timestamp: DateTime.now(),
-          route: AppRoutes.partyLedgerDetail,
-          referenceId: party.id,
-        ),
+      final notif = NotificationModel(
+        id: 'notif_limit_${party.id}_${DateTime.now().millisecondsSinceEpoch}',
+        title: 'Credit Limit Exceeded: ${party.name}',
+        message:
+            'Warning: ${party.name}\'s credit balance (PKR ${party.balance.toStringAsFixed(0)}) has exceeded their approved limit (PKR ${party.creditLimit?.toStringAsFixed(0) ?? "0"})!',
+        type: NotificationType.creditLimitBreach,
+        timestamp: DateTime.now(),
+        route: AppRoutes.partyLedgerDetail,
+        referenceId: party.id,
       );
+      _notifications.insert(0, notif);
       notifyListeners();
       LocalDatabaseService.instance.persistToDisk();
+      _showSystemNotification(
+        title: notif.title,
+        body: notif.message,
+        payload: notif.route,
+      );
     }
   }
 
@@ -596,6 +788,11 @@ class NotificationService extends ChangeNotifier {
     );
     notifyListeners();
     LocalDatabaseService.instance.persistToDisk();
+    _showSystemNotification(
+      title: title,
+      body: message,
+      payload: route,
+    );
   }
 
   void markAsRead(String id) {
