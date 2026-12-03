@@ -46,7 +46,7 @@ class _AuthScreenState extends State<AuthScreen> {
         password: password,
       );
       if (!mounted) return;
-      await _proceedAfterAuth();
+      await _proceedAfterAuth(isGoogleSignIn: false);
     } catch (e) {
       if (!mounted) return;
       setState(() => _isLoading = false);
@@ -60,7 +60,7 @@ class _AuthScreenState extends State<AuthScreen> {
       final cred = await AuthService.instance.signInWithGoogle();
       if (!mounted) return;
       if (cred != null) {
-        await _proceedAfterAuth();
+        await _proceedAfterAuth(isGoogleSignIn: true);
       } else {
         setState(() => _isLoading = false);
       }
@@ -71,7 +71,7 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-  Future<void> _proceedAfterAuth() async {
+  Future<void> _proceedAfterAuth({bool isGoogleSignIn = false}) async {
     setState(() => _isLoading = true);
 
     // Isolate local SQLite data per account: if a different account logged in,
@@ -99,8 +99,8 @@ class _AuthScreenState extends State<AuthScreen> {
       debugPrint('Cloud restore on login notice: $e');
     }
 
-    // 2. If no Firestore backup, check if Google Drive backup exists
-    if (!restored) {
+    // 2. If signed in via Google and no Firestore backup exists, check Google Drive backup
+    if (!restored && isGoogleSignIn) {
       try {
         final driveRes = await GoogleDriveService.instance.restoreFromDrive();
         if (driveRes['success'] == true && mounted) {
