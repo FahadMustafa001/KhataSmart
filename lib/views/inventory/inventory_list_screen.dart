@@ -22,6 +22,7 @@ class InventoryProductItem {
   final String category;
   final String barcode;
   final int stock;
+  final int minStockAlert;
   final double cost;
   final double sale;
   final String unit;
@@ -37,6 +38,7 @@ class InventoryProductItem {
     required this.category,
     required this.barcode,
     required this.stock,
+    this.minStockAlert = 5,
     required this.cost,
     required this.sale,
     this.unit = 'units',
@@ -93,10 +95,11 @@ InventoryProductItem _toItem(ProductModel p) {
     category: p.category.toUpperCase(),
     barcode: p.barcode,
     stock: p.stockQty,
+    minStockAlert: p.minStockAlert,
     cost: p.costPrice,
     sale: p.salePrice,
     unit: p.unit.isNotEmpty ? p.unit : 'units',
-    isLowStock: p.stockQty > 0 && p.stockQty <= 5,
+    isLowStock: p.stockQty > 0 && p.isLowStock,
     isOutOfStock: p.stockQty == 0,
     icon: icon,
     iconColor: iconColor,
@@ -1095,11 +1098,18 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => Navigator.pushNamed(
-            context,
-            AppRoutes.addEditProduct,
-            arguments: _inventoryState.products.firstWhere((p) => p.id == item.id),
-          ),
+          onTap: () {
+            final prod = _inventoryState.products
+                .where((p) => p.id == item.id)
+                .firstOrNull;
+            if (prod != null) {
+              Navigator.pushNamed(
+                context,
+                AppRoutes.addEditProduct,
+                arguments: prod,
+              );
+            }
+          },
           child: Column(
             children: [
               // Top: icon, title, badges, restock button
@@ -1142,7 +1152,11 @@ class _InventoryListScreenState extends State<InventoryListScreen> {
                               ),
                             ),
                             // Status badge
-                            StockBadge(qty: item.stock, unit: item.unit),
+                            StockBadge(
+                              qty: item.stock,
+                              unit: item.unit,
+                              lowStockThreshold: item.minStockAlert,
+                            ),
                           ],
                         ),
                         const SizedBox(height: 4),
