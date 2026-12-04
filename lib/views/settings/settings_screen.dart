@@ -1092,11 +1092,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                   children: [
                                     Text(
                                       AuthService.instance.userDisplayName ?? 'Cloud User',
-                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5, color: Color(0xFF0F172A)),
                                     ),
                                     Text(
                                       AuthService.instance.userEmail ?? '',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(fontSize: 11, color: Color(0xFF64748B)),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                decoration: BoxDecoration(
+                                  color: AuthService.instance.isEmailVerified
+                                      ? const Color(0xFFDCFCE7)
+                                      : const Color(0xFFFEF3C7),
+                                  borderRadius: BorderRadius.circular(20),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      AuthService.instance.isEmailVerified
+                                          ? Icons.verified_rounded
+                                          : Icons.pending_outlined,
+                                      size: 12,
+                                      color: AuthService.instance.isEmailVerified
+                                          ? const Color(0xFF15803D)
+                                          : const Color(0xFFB45309),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      AuthService.instance.isEmailVerified ? 'Verified' : 'Unverified',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: AuthService.instance.isEmailVerified
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFFB45309),
+                                      ),
                                     ),
                                   ],
                                 ),
@@ -1114,6 +1153,57 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ],
                           ),
+                          if (!AuthService.instance.isEmailVerified) ...[
+                            const SizedBox(height: 10),
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  try {
+                                    final verified = await AuthService.instance
+                                        .reloadAndCheckEmailVerified();
+                                    if (!context.mounted) return;
+                                    if (verified) {
+                                      AppToast.showSuccess(
+                                        context,
+                                        'Email verified successfully!',
+                                      );
+                                    } else {
+                                      await AuthService.instance.sendEmailVerification();
+                                      if (context.mounted) {
+                                        AppToast.showInfo(
+                                          context,
+                                          'Verification link sent to ${AuthService.instance.userEmail}. Tap again after verifying.',
+                                        );
+                                      }
+                                    }
+                                  } catch (e) {
+                                    if (context.mounted) {
+                                      AppToast.showError(
+                                        context,
+                                        AuthService.formatAuthError(e),
+                                      );
+                                    }
+                                  }
+                                },
+                                icon: const Icon(Icons.mark_email_read_outlined, size: 15, color: Color(0xFF1E293B)),
+                                label: const Text(
+                                  'Verify Email Address',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFF1E293B),
+                                  ),
+                                ),
+                                style: OutlinedButton.styleFrom(
+                                  backgroundColor: Colors.white,
+                                  side: const BorderSide(color: Color(0xFFCBD5E1)),
+                                  padding: const EdgeInsets.symmetric(vertical: 8),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                                ),
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
