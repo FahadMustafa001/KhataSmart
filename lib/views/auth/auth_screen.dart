@@ -143,7 +143,8 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   void _showForgotPasswordDialog() {
-    final email = _emailController.text.trim();
+    final resetEmailController =
+        TextEditingController(text: _emailController.text.trim());
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -159,11 +160,28 @@ class _AuthScreenState extends State<AuthScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              email.isNotEmpty
-                  ? 'A recovery verification email will be dispatched to:\n$email'
-                  : 'Enter your registered email address to receive password reset instructions.',
-              style: const TextStyle(fontSize: 13, color: Color(0xFF475569)),
+            const Text(
+              'Enter your registered email address to receive a password reset link:',
+              style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: resetEmailController,
+              keyboardType: TextInputType.emailAddress,
+              style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'owner@business.com',
+                prefixIcon: const Icon(Icons.mail_outline, size: 18, color: Color(0xFF64748B)),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             Container(
@@ -173,7 +191,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Text(
-                'Note: In Offline Mode, store credentials can also be reset directly from Settings > Security & App Lock.',
+                'Note: Check your Spam/Junk folder if you do not see the email within 1 minute.',
                 style: TextStyle(fontSize: 11, color: Color(0xFF1D4ED8)),
               ),
             ),
@@ -190,15 +208,16 @@ class _AuthScreenState extends State<AuthScreen> {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
             ),
             onPressed: () async {
-              if (email.isEmpty) {
-                AppToast.showWarning(context, 'Please enter your email address first.');
+              final targetEmail = resetEmailController.text.trim();
+              if (targetEmail.isEmpty || !targetEmail.contains('@') || !targetEmail.contains('.')) {
+                AppToast.showWarning(context, 'Please enter a valid email address.');
                 return;
               }
               Navigator.pop(ctx);
               try {
-                await AuthService.instance.sendPasswordResetEmail(email);
+                await AuthService.instance.sendPasswordResetEmail(targetEmail);
                 if (mounted) {
-                  AppToast.showSuccess(context, 'Password reset instructions sent to $email!');
+                  AppToast.showSuccess(context, 'Password reset email sent to $targetEmail!');
                 }
               } catch (e) {
                 if (mounted) {
@@ -210,7 +229,7 @@ class _AuthScreenState extends State<AuthScreen> {
           ),
         ],
       ),
-    );
+    ).then((_) => resetEmailController.dispose());
   }
 
   @override
