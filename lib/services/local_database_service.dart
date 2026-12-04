@@ -33,11 +33,14 @@ class LocalDatabaseService {
   bool _loadFailed = false;
   bool _listenersAttached = false;
   String? _ownerUid;
+  Map<String, dynamic>? _userProfile;
 
   bool get isInitialized => _isInitialized;
   bool get isLoading => _isLoading;
   bool get loadFailed => _loadFailed;
   String? get ownerUid => _ownerUid;
+  Map<String, dynamic>? get userProfile =>
+      _userProfile != null ? Map<String, dynamic>.from(_userProfile!) : null;
 
   /// Direct handle to the underlying SQLite database
   Future<Database?> get database async {
@@ -243,6 +246,9 @@ class LocalDatabaseService {
     }
 
     _ownerUid = metadata['ownerUid'] as String?;
+    _userProfile = metadata['userProfile'] is Map
+        ? Map<String, dynamic>.from(metadata['userProfile'])
+        : null;
     final String? activeShopId = metadata['activeShopId'] as String?;
     final bool? hasCompletedOnboarding =
         metadata['hasCompletedOnboarding'] as bool?;
@@ -405,6 +411,7 @@ class LocalDatabaseService {
         'version': 1,
         'lastUpdated': DateTime.now().toIso8601String(),
         'ownerUid': _ownerUid,
+        'userProfile': _userProfile,
         'activeShopId': ShopState.instance.activeShopId,
         'hasCompletedOnboarding': ShopState.instance.hasCompletedOnboarding,
         'shops': ShopState.instance.shops.map((s) => s.toMap()).toList(),
@@ -589,6 +596,7 @@ class LocalDatabaseService {
       // Upsert Metadata / App Settings
       final metadataKeys = [
         'ownerUid',
+        'userProfile',
         'activeShopId',
         'hasCompletedOnboarding',
         'security',
@@ -677,6 +685,40 @@ class LocalDatabaseService {
     }
   }
 
+  /// Saves authenticated user profile data locally in SQLite for offline access.
+  Future<void> saveUserProfile({
+    required String uid,
+    required String? email,
+    String? displayName,
+    String? phone,
+    String? photoUrl,
+    bool emailVerified = false,
+  }) async {
+    if (!_isInitialized) {
+      await init();
+    }
+    _ownerUid = uid;
+    _userProfile = {
+      'uid': uid,
+      'email': email ?? '',
+      'displayName': displayName ?? _userProfile?['displayName'] ?? '',
+      'phone': phone ?? _userProfile?['phone'] ?? '',
+      'photoUrl': photoUrl ?? _userProfile?['photoUrl'] ?? '',
+      'emailVerified': emailVerified,
+      'isLoggedIn': true,
+      'lastLoginAt': DateTime.now().toIso8601String(),
+    };
+    await persistToDisk();
+  }
+
+  /// Clears active local user session on logout while preserving store ledger data.
+  Future<void> clearLocalUserSession() async {
+    _userProfile = null;
+    if (_isInitialized) {
+      await persistToDisk();
+    }
+  }
+
   /// Tags existing local store data with the current user's UID if not yet assigned.
   Future<void> bindOwnerIfUnassigned(String? uid) async {
     if (uid == null || uid.isEmpty) return;
@@ -713,6 +755,7 @@ class LocalDatabaseService {
     _debounceTimer?.cancel();
     _loadFailed = false;
     _ownerUid = null;
+    _userProfile = null;
     CloudSyncService.instance.resetOnSignOut();
 
     // Clear all SQLite tables directly

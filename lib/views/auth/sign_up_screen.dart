@@ -48,6 +48,7 @@ class _SignUpScreenState extends State<SignUpScreen> {
     final email = _emailController.text.trim();
     final password = _passwordController.text;
     final fullName = _fullNameController.text.trim();
+    final phone = _phoneController.text.trim();
 
     setState(() => _isLoading = true);
     try {
@@ -57,8 +58,20 @@ class _SignUpScreenState extends State<SignUpScreen> {
         displayName: fullName,
       );
       await LocalDatabaseService.instance.switchAccountIfNeeded(cred.user?.uid);
+      if (cred.user != null) {
+        await LocalDatabaseService.instance.saveUserProfile(
+          uid: cred.user!.uid,
+          email: cred.user!.email ?? email,
+          displayName: fullName,
+          phone: phone,
+          emailVerified: cred.user!.emailVerified,
+        );
+      }
       if (!mounted) return;
-      AppToast.showSuccess(context, 'Account created successfully! Proceeding to Shop Setup...');
+      AppToast.showSuccess(
+        context,
+        'Account created! Verification link sent to $email.',
+      );
       Navigator.pushReplacementNamed(context, AppRoutes.shopSetup);
     } catch (e) {
       if (!mounted) return;

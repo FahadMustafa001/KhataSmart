@@ -76,6 +76,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       titleSpacing: (leadingWidget != null) ? 0 : 16,
       title: titleWidget ??
           Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
               if (showLogo) ...[
                 ClipRRect(
@@ -89,7 +90,7 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
                 ),
                 const SizedBox(width: 10),
               ],
-              Expanded(
+              Flexible(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,

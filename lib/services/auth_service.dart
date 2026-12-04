@@ -27,10 +27,22 @@ class AuthService extends ChangeNotifier {
     }
   }
 
-  bool get isSignedIn => currentUser != null;
-  String? get userEmail => currentUser?.email;
-  String? get userDisplayName => currentUser?.displayName ?? currentUser?.email?.split('@').first;
-  String? get userPhotoUrl => currentUser?.photoURL;
+  bool get isSignedIn =>
+      currentUser != null ||
+      (LocalDatabaseService.instance.userProfile?['isLoggedIn'] == true);
+  String? get userEmail =>
+      currentUser?.email ??
+      (LocalDatabaseService.instance.userProfile?['email'] as String?);
+  String? get userDisplayName =>
+      currentUser?.displayName ??
+      (LocalDatabaseService.instance.userProfile?['displayName'] as String?) ??
+      userEmail?.split('@').first;
+  String? get userPhotoUrl =>
+      currentUser?.photoURL ??
+      (LocalDatabaseService.instance.userProfile?['photoUrl'] as String?);
+  bool get isEmailVerified =>
+      currentUser?.emailVerified ??
+      (LocalDatabaseService.instance.userProfile?['emailVerified'] == true);
 
   Stream<User?> get authStateChanges {
     try {
@@ -53,11 +65,46 @@ class AuthService extends ChangeNotifier {
 
     if (displayName != null && displayName.trim().isNotEmpty) {
       await credential.user?.updateDisplayName(displayName.trim());
-      await credential.user?.reload();
     }
+    try {
+      await credential.user?.sendEmailVerification();
+    } catch (e) {
+      debugPrint('Email verification send note: $e');
+    }
+    try {
+      await credential.user?.reload();
+    } catch (_) {}
 
     notifyListeners();
     return credential;
+  }
+
+  /// Sends a verification email to the currently signed-in Firebase user.
+  Future<void> sendEmailVerification() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null && !user.emailVerified) {
+      await user.sendEmailVerification();
+    }
+  }
+
+  /// Reloads the Firebase user and returns whether their email is now verified.
+  Future<bool> reloadAndCheckEmailVerified() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+    await user.reload();
+    final refreshed = FirebaseAuth.instance.currentUser;
+    final verified = refreshed?.emailVerified ?? false;
+    if (refreshed != null) {
+      await LocalDatabaseService.instance.saveUserProfile(
+        uid: refreshed.uid,
+        email: refreshed.email,
+        displayName: refreshed.displayName,
+        photoUrl: refreshed.photoURL,
+        emailVerified: verified,
+      );
+    }
+    notifyListeners();
+    return verified;
   }
 
   /// Sign In with Email and Password
@@ -143,6 +190,9 @@ class AuthService extends ChangeNotifier {
     } catch (_) {}
     try {
       await FirebaseAuth.instance.signOut();
+    } catch (_) {}
+    try {
+      await LocalDatabaseService.instance.clearLocalUserSession();
     } catch (_) {}
     notifyListeners();
   }

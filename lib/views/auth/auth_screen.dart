@@ -76,8 +76,23 @@ class _AuthScreenState extends State<AuthScreen> {
 
     // Isolate local SQLite data per account: if a different account logged in,
     // clear previous user's local store before checking cloud backups / onboarding.
-    final currentUid = AuthService.instance.currentUser?.uid;
-    await LocalDatabaseService.instance.switchAccountIfNeeded(currentUid);
+    final currentUser = AuthService.instance.currentUser;
+    await LocalDatabaseService.instance.switchAccountIfNeeded(currentUser?.uid);
+    if (currentUser != null) {
+      await LocalDatabaseService.instance.saveUserProfile(
+        uid: currentUser.uid,
+        email: currentUser.email,
+        displayName: currentUser.displayName,
+        photoUrl: currentUser.photoURL,
+        emailVerified: currentUser.emailVerified,
+      );
+      if (!isGoogleSignIn && !currentUser.emailVerified && mounted) {
+        AppToast.showInfo(
+          context,
+          'Please verify your email (${currentUser.email}) using the link sent to your inbox.',
+        );
+      }
+    }
 
     bool restored = false;
 
