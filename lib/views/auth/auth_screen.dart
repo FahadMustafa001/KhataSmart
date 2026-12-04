@@ -142,94 +142,12 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
-  void _showForgotPasswordDialog() {
-    final resetEmailController =
-        TextEditingController(text: _emailController.text.trim());
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Row(
-          children: [
-            Icon(Icons.lock_reset, color: Color(0xFF2563EB)),
-            SizedBox(width: 8),
-            Text('Reset Password', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Enter your registered email address to receive a password reset link:',
-              style: TextStyle(fontSize: 13, color: Color(0xFF475569)),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: resetEmailController,
-              keyboardType: TextInputType.emailAddress,
-              style: const TextStyle(fontSize: 13.5, color: Color(0xFF0F172A)),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: 'owner@business.com',
-                prefixIcon: const Icon(Icons.mail_outline, size: 18, color: Color(0xFF64748B)),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: const BorderSide(color: Color(0xFF2563EB), width: 1.5),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEFF6FF),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Text(
-                'Note: Check your Spam/Junk folder if you do not see the email within 1 minute.',
-                style: TextStyle(fontSize: 11, color: Color(0xFF1D4ED8)),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Close'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF2563EB),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-            ),
-            onPressed: () async {
-              final targetEmail = resetEmailController.text.trim();
-              if (targetEmail.isEmpty || !targetEmail.contains('@') || !targetEmail.contains('.')) {
-                AppToast.showWarning(context, 'Please enter a valid email address.');
-                return;
-              }
-              Navigator.pop(ctx);
-              try {
-                await AuthService.instance.sendPasswordResetEmail(targetEmail);
-                if (mounted) {
-                  AppToast.showSuccess(context, 'Password reset email sent to $targetEmail!');
-                }
-              } catch (e) {
-                if (mounted) {
-                  AppToast.showError(context, AuthService.formatAuthError(e));
-                }
-              }
-            },
-            child: const Text('Send Reset Link', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-    ).then((_) => resetEmailController.dispose());
+  void _openForgotPassword() {
+    Navigator.pushNamed(
+      context,
+      AppRoutes.forgotPassword,
+      arguments: _emailController.text.trim(),
+    );
   }
 
   @override
@@ -471,7 +389,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ),
                     GestureDetector(
-                      onTap: _showForgotPasswordDialog,
+                      onTap: _openForgotPassword,
                       child: const Text(
                         'Forgot Password?',
                         style: TextStyle(

@@ -4,6 +4,7 @@ import '../models/party_model.dart';
 import '../models/product_model.dart';
 import '../state/khata_state.dart';
 import '../views/auth/auth_screen.dart';
+import '../views/auth/forgot_password_screen.dart';
 import '../views/auth/sign_up_screen.dart';
 import '../views/auth/shop_setup_screen.dart';
 import '../views/dashboard/home_dashboard_screen.dart';
@@ -25,6 +26,7 @@ import '../views/notifications/notifications_screen.dart';
 class AppRoutes {
   static const String splash = '/';
   static const String auth = '/auth';
+  static const String forgotPassword = '/forgot-password';
   static const String signUp = '/sign-up';
   static const String shopSetup = '/shop-setup';
   static const String dashboard = '/dashboard';
@@ -49,6 +51,12 @@ class AppRoutes {
 
       case auth:
         return MaterialPageRoute(builder: (_) => const AuthScreen());
+
+      case forgotPassword:
+        final initialEmail = settings.arguments as String?;
+        return MaterialPageRoute(
+          builder: (_) => ForgotPasswordScreen(initialEmail: initialEmail),
+        );
 
       case signUp:
         return MaterialPageRoute(builder: (_) => const SignUpScreen());
